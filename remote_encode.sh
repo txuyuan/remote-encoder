@@ -18,7 +18,7 @@ readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock"
 FFMPEG_ENCODER=$1
 echo "Using ${FFMPEG_ENCODER} as ffmpeg encoder"
 shift
-echo "Received files {$@}"
+echo "Received files ${@}"
 echo
 
 read -p "Confirm [Y/n]: " confirm
@@ -37,15 +37,14 @@ download_file(){
     echo "==[${file}] Already downloaded. Skipping step"
   else
     echo "==[${file}] Downloading..."
-    sftp ${SSH_USER}@${SSH_HOST}:<<<"get encode/enc_${file} enc_${file}.part"
-    mv "enc_${file}.part" "enc_${file}"
+    rsync -t --partial "${SSH_USER}@${SSH_HOST}:encode/enc_${file}" "enc_${file}"
     echo "==[${file}] Finished downloading!"
   fi
   
-  echo "==[${file}] Completed remote encode of ${file}!"
-
   # Clear files, since already downloaded
   ssh ${SSH_USER}@${SSH_HOST} "rm -f encode/${file} encode/enc_${file}"
+
+  echo "==[${file}] Completed remote encode of ${file}!"
 }
 
 encode(){
@@ -75,8 +74,7 @@ main() {
       echo "==[${file}] Already uploaded. Skipping step"
     else
       echo "==[${file}] Uploading..."
-      sftp ${SSH_USER}@${SSH_HOST}:<<<"put ${file} encode/${file}.part"
-      ssh ${SSH_USER}@${SSH_HOST} "mv encode/_${file}.part encode/${file}" 
+      rsync -t --partial "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}"
       echo "==[${file}] Finished uploading!"
     fi
 

@@ -18,7 +18,7 @@ readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock"
 FFMPEG_ENCODER=$1
 echo "Using ${FFMPEG_ENCODER} as ffmpeg encoder"
 shift
-echo "Received files ${@}"
+echo "Received $# files $*"
 echo
 
 read -p "Confirm [Y/n]: " confirm
@@ -58,8 +58,8 @@ encode(){
       flock -x 200 # claim ffmpeg encode lock
 
       echo "==[${file}] Encoding......"
-      ssh ${SSH_USER}@${SSH_HOST} "ffmpeg -i encode/${file} -c:v ${FFMPEG_ENCODER} -loglevel error -hide_banner encode/enc_${file}.part" > /dev/null
-      ssh ${SSH_USER}@${SSH_HOST} "mv encode/enc_${file}.part encode/enc_${file}" 
+      ssh ${SSH_USER}@${SSH_HOST} "ffmpeg -i encode/${file} -c:v ${FFMPEG_ENCODER} -loglevel error -hide_banner encode/enc_tmp_${file}" > /dev/null
+      ssh ${SSH_USER}@${SSH_HOST} "mv encode/enc_tmp_${file} encode/enc_${file}" 
       echo "==[${file}] Finished encoding!"
       
     ) 200>${FFMPEG_LOCK_FILE} # auto-release lock

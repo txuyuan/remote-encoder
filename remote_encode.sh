@@ -4,21 +4,26 @@
 # Usage: remote_encode.sh <ffmpeg_encoder> [filenames]
 # 
 # This script is resumeable per stage (upload/encode/download). 
-# If script fails, look through local & remote and delete partial files (_tmp/.part)
+# If script fails, look through local & remote and delete partially encoded files (_tmp)
+# Rsync is fully resumeable (.part)
 # Then re-run, and it will pickup at each stage
 
 set -euo pipefail
 
 readonly SSH_USER="txuyuan"
 readonly SSH_HOST="home-ext"
-readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock"
-
+readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" 
+# ffmpeg is the most cpu/gpu-constrained stage. 
+# also, upload is single-threaded, so the rest can happen concurrently
+  
 # ===== Initialise =====
+source /Users/txuyuan/Dev/mediaProjects/remote_encoder/.env # project permanent environment vars
+echo "Environment: ${env}"
 
 FFMPEG_ENCODER=$1
-echo "Using ${FFMPEG_ENCODER} as ffmpeg encoder"
 shift
-echo "Received $# files $*"
+echo "Using ffmpeg encoder: ${FFMPEG_ENCODER}"
+echo "Received $# files: $*"
 echo
 
 read -p "Confirm [Y/n]: " confirm
@@ -29,6 +34,8 @@ fi
 echo
 
 # ===== Business Logic ======
+# upload (single-thread)
+# =(multithread)=> encode (global capped at one thread) -> download (freely concurrent)
 
 download_file(){
   local file=$1
@@ -37,12 +44,17 @@ download_file(){
     echo "==[${file}] Already downloaded. Skipping step"
   else
     echo "==[${file}] Downloading..."
-    rsync -t --partial "${SSH_USER}@${SSH_HOST}:encode/enc_${file}" "enc_${file}"
+    rsync -t --partial "${SSH_USER}@${SSH_HOST}:encode/enc_${file}" "enc_${file}.part"
+    mv "enc_${file}.part" "enc_${file}"
     echo "==[${file}] Finished downloading!"
   fi
   
   # Clear files, since already downloaded
-  ssh ${SSH_USER}@${SSH_HOST} "rm -f encode/${file} encode/enc_${file}"
+  if [[ "${env}" == "dev" ]]; then
+    echo "[dev] dry-deleting ${SSH_USER}@${SSH_HOST}://encode/${file} and encode/enc_${file}"
+  else
+    ssh ${SSH_USER}@${SSH_HOST} "rm -f encode/${file} encode/enc_${file}"
+  fi
 
   echo "==[${file}] Completed remote encode of ${file}!"
 }
@@ -74,7 +86,8 @@ main() {
       echo "==[${file}] Already uploaded. Skipping step"
     else
       echo "==[${file}] Uploading..."
-      rsync -t --partial "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}"
+      rsync -t --partial --progress "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}.part"
+      ssh ${SSH_USER}@${SSH_HOST} "mv encode/${file}.part encode/${file}" 
       echo "==[${file}] Finished uploading!"
     fi
 

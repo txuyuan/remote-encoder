@@ -26,9 +26,14 @@ echo "Using ffmpeg encoder: ${FFMPEG_ENCODER}"
 echo "Received $# files: $*"
 echo
 
+if [[ -e "$FFMPEG_ENCODER" ]]; then
+  echo "!! The set ffmpeg encoder is also the name of a file !! Confirm?"
+  echo
+fi
+
 read -p "Confirm [Y/n]: " confirm
 if [[ "$confirm" != "" ]] && [[ "$confirm" != "y" ]]; then
-  echo "Exiting"
+  echo "No. Exiting now"
   exit
 fi
 echo

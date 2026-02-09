@@ -1,20 +1,21 @@
 # Remote Encoder
 
 Quick script to re-encode video files on a remote server with better hardware
-Uses rsync for upload/download, and ffmpeg 
 
+## Usage
 
-Upload (single-threaded) =(multithread)=> encode (global locked) -> download (concurrent)
+Usage: remote_encode.sh <ffmpeg_encoder> [filenames]
 
-# Usage
+Pls ensure the encoder (<ffmpeg_encoder>) is a valid encoder on the remote. 
 
-Usage: remote_encode.sh 
+## Resumability
 
-Is resumeable, from each stage (upload, encode, download)
-If script fails, look through local & remote and delete partially encoded files (_tmp). 
-Rsync files (.part) can be left alone
+Stage 1: Upload (single-threaded)
+Stage 2: Encode (single-threaded, but occurs concurrent with stage 1)
+Stage 3: Download (concurrent in every way)
 
-# Env
+Script can be resumed from each stage. Partial encodes 
+will be restarted, but partial file transfers can be resumed.
 
-Dev environment (to be renamed test) prevents remote files from being deleted, so encoding
-tests can be run
+## Env
+Dev environment: skips deleting remote files (so encoding tests can be run)

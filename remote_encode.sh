@@ -11,10 +11,8 @@
 set -euo pipefail
 
 readonly SSH_USER="txuyuan"
-readonly SSH_HOST="home-ext"
-readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" 
-# ffmpeg is the most cpu/gpu-constrained stage. 
-# also, upload is single-threaded, so the rest can happen concurrently
+readonly SSH_HOST="home-ext" # script assumes, for simplicity, pre-configured ssh host
+readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" # only encode stage is thread-limited 
   
 # ===== Initialise =====
 source /Users/txuyuan/Dev/mediaProjects/remote_encoder/.env # project permanent environment vars
@@ -39,8 +37,9 @@ fi
 echo
 
 # ===== Business Logic ======
-# upload (single-thread)
-# =(multithread)=> encode (global capped at one thread) -> download (freely concurrent)
+# Stage 1: Upload (single-threaded)
+# Stage 2: Encode (multithread, but limited at one thread)
+# Stage 3: Download (concurrent)
 
 download_file(){
   local file=$1
@@ -53,8 +52,8 @@ download_file(){
     mv "enc_${file}.part" "enc_${file}"
     echo "[${file}] Finished downloading!"
   fi
-  
-  # Clear files, since already downloaded
+ 
+  # cleanup remote
   if [[ "${env}" == "dev" ]]; then
     echo "[dev] dry-deleting ${SSH_USER}@${SSH_HOST}://encode/${file} and encode/enc_${file}"
   else
@@ -79,13 +78,18 @@ encode(){
       ssh ${SSH_USER}@${SSH_HOST} "mv encode/enc_tmp_${file} encode/enc_${file}" 
       echo "[${file}] Finished encoding!"
       
-    ) 200>${FFMPEG_LOCK_FILE} # auto-release lock
+    ) 200>${FFMPEG_LOCK_FILE} # auto-release lock^
   fi
 
   download_file "${file}"
 }
 
 main() {
+  # remote working directory
+  ssh ${SSH_USER}@${SSH_HOST} "mkdir -p encode" > /dev/null
+  # clear any partial encodes
+  ssh ${SSH_USER}@${SSH_HOST} "rm encode/enc_tmp_*" > /dev/null || true # suppress error if no matches
+  
   for file in "$@"; do
     if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/${file} ]"; then
       echo "[${file}] Already uploaded. Skipping step"
@@ -99,11 +103,11 @@ main() {
     encode "${file}" &
   done
 
-  wait
+  wait # block until all jobs finished
+  echo "Finished. "
 }
 
-ssh ${SSH_USER}@${SSH_HOST} "mkdir -p encode" > /dev/null
-
+# sigint/sigkill trap
 cleanup() {
   (
     flock -n 200 || exit 0
@@ -113,4 +117,4 @@ cleanup() {
 trap cleanup EXIT
 
 main "$@"
-echo "Finished. "
+

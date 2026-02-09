@@ -46,12 +46,12 @@ download_file(){
   local file=$1
 
   if [ -f enc_${file} ]; then
-    echo "==[${file}] Already downloaded. Skipping step"
+    echo "[${file}] Already downloaded. Skipping step"
   else
-    echo "==[${file}] Downloading..."
+    echo "[${file}] Downloading..."
     rsync -t --partial "${SSH_USER}@${SSH_HOST}:encode/enc_${file}" "enc_${file}.part"
     mv "enc_${file}.part" "enc_${file}"
-    echo "==[${file}] Finished downloading!"
+    echo "[${file}] Finished downloading!"
   fi
   
   # Clear files, since already downloaded
@@ -61,23 +61,23 @@ download_file(){
     ssh ${SSH_USER}@${SSH_HOST} "rm -f encode/${file} encode/enc_${file}"
   fi
 
-  echo "==[${file}] Completed remote encode of ${file}!"
+  echo "[${file}] Completed remote encode of ${file}!"
 }
 
 encode(){
   local file=$1
 
   if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/enc_${file} ]"; then
-    echo "==[${file}] Already encoded. Skipping step"
+    echo "[${file}] Already encoded. Skipping step"
   else
     (
-      echo "==[${file}] Queued for encoding-"
+      echo "[${file}] Queued for encoding-"
       flock -x 200 # claim ffmpeg encode lock
 
-      echo "==[${file}] Encoding......"
+      echo "[${file}] Encoding......"
       ssh ${SSH_USER}@${SSH_HOST} "ffmpeg -i encode/${file} -c:v ${FFMPEG_ENCODER} -loglevel error -hide_banner encode/enc_tmp_${file}" > /dev/null
       ssh ${SSH_USER}@${SSH_HOST} "mv encode/enc_tmp_${file} encode/enc_${file}" 
-      echo "==[${file}] Finished encoding!"
+      echo "[${file}] Finished encoding!"
       
     ) 200>${FFMPEG_LOCK_FILE} # auto-release lock
   fi
@@ -88,12 +88,12 @@ encode(){
 main() {
   for file in "$@"; do
     if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/${file} ]"; then
-      echo "==[${file}] Already uploaded. Skipping step"
+      echo "[${file}] Already uploaded. Skipping step"
     else
-      echo "==[${file}] Uploading..."
+      echo "[${file}] Uploading..."
       rsync -t --partial --progress "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}.part"
       ssh ${SSH_USER}@${SSH_HOST} "mv encode/${file}.part encode/${file}" 
-      echo "==[${file}] Finished uploading!"
+      echo "[${file}] Finished uploading!"
     fi
 
     encode "${file}" &

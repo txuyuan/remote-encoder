@@ -45,7 +45,7 @@ download_file(){
   local file=$1
 
   if [ -f enc_${file} ]; then
-    echo "[${file}] Already downloaded. Skipping step"
+    #echo "[${file}] Already downloaded. Skipping step"
   else
     echo "[${file}] Downloading..."
     rsync -t --partial "${SSH_USER}@${SSH_HOST}:encode/enc_${file}" "enc_${file}.part"
@@ -67,7 +67,7 @@ encode(){
   local file=$1
 
   if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/enc_${file} ]"; then
-    echo "[${file}] Already encoded. Skipping step"
+    #echo "[${file}] Already encoded. Skipping step"
   else
     (
       echo "[${file}] Queued for encoding-"
@@ -91,16 +91,22 @@ main() {
   ssh ${SSH_USER}@${SSH_HOST} "rm encode/enc_tmp_*" > /dev/null || true # suppress error if no matches
   
   for file in "$@"; do
-    if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/${file} ]"; then
-      echo "[${file}] Already uploaded. Skipping step"
+    if [ -e enc_${file} ]; then
+      echo "[${file}] Full encode already completed. Skipping file"
     else
-      echo "[${file}] Uploading..."
-      rsync -t --partial --progress "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}.part"
-      ssh ${SSH_USER}@${SSH_HOST} "mv encode/${file}.part encode/${file}" 
-      echo "[${file}] Finished uploading!"
-    fi
+      # upload
+      if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/${file} ]"; then
+       # echo "[${file}] Already uploaded. Skipping step"
+      else
+        echo "[${file}] Uploading..."
+        rsync -t --partial --progress "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}.part"
+        ssh ${SSH_USER}@${SSH_HOST} "mv encode/${file}.part encode/${file}" 
+        echo "[${file}] Finished uploading!"
+      fi
 
-    encode "${file}" &
+      # next stage
+      encode "${file}" &
+    fi
   done
 
   wait # block until all jobs finished

@@ -85,11 +85,13 @@ encode(){
 }
 
 main() {
-  # remote working directory
+  # init remote working directory if no exists
   ssh ${SSH_USER}@${SSH_HOST} "mkdir -p encode" > /dev/null
   # clear any partial encodes
-  ssh ${SSH_USER}@${SSH_HOST} "rm encode/enc_tmp_*" > /dev/null || echo "No partial files cleared" # suppress error if no matches
-  
+  if ssh ${SSH_USER}@${SSH_HOST} "rm -v encode/enc_tmp_*"; then
+    echo "Successfully cleared partially encoded files" 
+  fi
+
   for file in "$@"; do
     if [ -e enc_${file} ]; then
       echo "[${file}] Full encode already completed. Skipping file"

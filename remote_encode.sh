@@ -11,24 +11,40 @@
 set -euo pipefail
 
 readonly SSH_USER="txuyuan"
-readonly SSH_HOST="home-ext" # script assumes, for simplicity, pre-configured ssh host
+readonly SSH_HOST="home-ext" # script uses pre-configured ssh host to avoid storing keys
+readonly LOG_FOLDER="/Users/txuyuan/Dev/mediaProjects/remote_encoder/logs"
+readonly ENV_FILE="/Users/txuyuan/Dev/mediaProjects/remote_encoder/.env"
+# assumes command won't be executed more than once per second
 readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" # only encode stage is thread-limited 
   
-# ===== Initialise =====
-source /Users/txuyuan/Dev/mediaProjects/remote_encoder/.env # project permanent environment vars
+# environment
+if ! [[ -e "${ENV_FILE}" ]]; then
+  echo "[ERROR] Env file not found. PLS SET (default: prod)"
+fi
+source ${ENV_FILE}
 echo "Environment: ${env}"
 
+# logging
+if [[ -d "${LOG_FOLDER}" ]]; then
+  log_file="${LOG_FOLDER}/$(date +%Y-%m-%d_%H-%M-%S).log"
+  touch "${log_file}"
+  logging=1
+  echo "Logging to ${log_file}"
+else
+  logging=0
+  echo "[ERROR] Log folder not found: ${LOG_FOLDER}. Not logging."
+fi
+
+# encoder arg
 FFMPEG_ENCODER=$1
 shift
 echo "Using ffmpeg encoder: ${FFMPEG_ENCODER}"
 echo "Received $# files: $*"
-echo
-
 if [[ -e "$FFMPEG_ENCODER" ]]; then
-  echo "!! The set ffmpeg encoder is also the name of a file !! Confirm?"
-  echo
+  echo "[ERROR] The set ffmpeg encoder is also the name of a file !! Confirm?"
 fi
 
+echo
 read -p "Confirm [Y/n]: " confirm
 if [[ "$confirm" != "" ]] && [[ "$confirm" != "y" ]]; then
   echo "No. Exiting now"
@@ -45,12 +61,12 @@ download_file(){
   local file=$1
 
   if [ -f enc_${file} ]; then
-    : #echo "[${file}] Already downloaded. Skipping step"
+    : #echo "[$(date +%H:%M:%S)] [${file}] Already downloaded. Skipping step"
   else
-    echo "[${file}] Downloading..."
+    echo "[$(date +%H:%M:%S)] [${file}] Downloading..."
     rsync -t --partial "${SSH_USER}@${SSH_HOST}:encode/enc_${file}" "enc_${file}.part"
     mv "enc_${file}.part" "enc_${file}"
-    echo "[${file}] Finished downloading!"
+    echo "[$(date +%H:%M:%S)] [${file}] Finished downloading!"
   fi
  
   # cleanup remote
@@ -60,23 +76,23 @@ download_file(){
     ssh ${SSH_USER}@${SSH_HOST} "rm -f encode/${file} encode/enc_${file}"
   fi
 
-  echo "[${file}] Completed remote encode of ${file}!"
+  echo "[$(date +%H:%M:%S)] [${file}] Completed remote encode of ${file}!"
 }
 
 encode(){
   local file=$1
 
   if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/enc_${file} ]"; then
-    : #echo "[${file}] Already encoded. Skipping step"
+    : #echo "[$(date +%H:%M:%S)] [${file}] Already encoded. Skipping step"
   else
     (
-      echo "[${file}] Queued for encoding-"
+      echo "[$(date +%H:%M:%S)] [${file}] Queued for encoding-"
       flock -x 200 # claim ffmpeg encode lock
 
-      echo "[${file}] Encoding......"
+      echo "[$(date +%H:%M:%S)] [${file}] Encoding......"
       ssh ${SSH_USER}@${SSH_HOST} "ffmpeg -i encode/${file} -c:v ${FFMPEG_ENCODER} -loglevel error -hide_banner encode/enc_tmp_${file}" > /dev/null
       ssh ${SSH_USER}@${SSH_HOST} "mv encode/enc_tmp_${file} encode/enc_${file}" 
-      echo "[${file}] Finished encoding!"
+      echo "[$(date +%H:%M:%S)] [${file}] Finished encoding!"
       
     ) 200>${FFMPEG_LOCK_FILE} # auto-release lock^
   fi
@@ -94,16 +110,16 @@ main() {
 
   for file in "$@"; do
     if [ -e enc_${file} ]; then
-      echo "[${file}] Full encode already completed. Skipping file"
+      echo "[$(date +%H:%M:%S)] [${file}] Full encode already completed. Skipping file"
     else
       # upload
       if ssh ${SSH_USER}@${SSH_HOST} "[ -f encode/${file} ]"; then
-       : # echo "[${file}] Already uploaded. Skipping step"
+       : # echo "[$(date +%H:%M:%S)] [${file}] Already uploaded. Skipping step"
       else
-        echo "[${file}] Uploading..."
+        echo "[$(date +%H:%M:%S)] [${file}] Uploading..."
         rsync -t --partial --progress "${file}" "${SSH_USER}@${SSH_HOST}:encode/${file}.part"
         ssh ${SSH_USER}@${SSH_HOST} "mv encode/${file}.part encode/${file}" 
-        echo "[${file}] Finished uploading!"
+        echo "[$(date +%H:%M:%S)] [${file}] Finished uploading!"
       fi
 
       # next stage
@@ -124,5 +140,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-main "$@"
+if [ $logging -eq 1 ]; then
+  main "$@" 2>&1 | tee -a "${log_file}"
+else
+  main "$@"
+fi
 

@@ -12,8 +12,8 @@ set -euo pipefail
 
 readonly SSH_USER="txuyuan"
 readonly SSH_HOST="home-ext" # script uses pre-configured ssh host to avoid storing keys
-readonly LOG_FOLDER="/Users/txuyuan/Dev/mediaProjects/remote_encoder/logs"
-readonly ENV_FILE="/Users/txuyuan/Dev/mediaProjects/remote_encoder/.env"
+readonly LOG_FOLDER="/Users/txuyuan/Dev/mediaProjects/remote-encoder/logs"
+readonly ENV_FILE="/Users/txuyuan/Dev/mediaProjects/remote-encoder/.env"
 # assumes command won't be executed more than once per second
 readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" # only encode stage is thread-limited 
   

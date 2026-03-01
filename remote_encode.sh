@@ -10,19 +10,22 @@
 
 set -euo pipefail
 
-readonly SSH_USER="txuyuan"
-readonly SSH_HOST="home-int" # script uses pre-configured ssh host to avoid storing keys
-readonly LOG_FOLDER="/Users/txuyuan/Dev/mediaProjects/remote-encoder/logs"
 readonly ENV_FILE="/Users/txuyuan/Dev/mediaProjects/remote-encoder/.env"
-# assumes command won't be executed more than once per second
-readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" # only encode stage is thread-limited 
+readonly FFMPEG_LOCK_FILE="/tmp/remote_encode_ffmpeg.lock" # encode stage is thread-limited 
   
 # environment
 if ! [[ -e "${ENV_FILE}" ]]; then
   echo "[ERROR] Env file not found. PLS SET (default: prod)"
 fi
 source ${ENV_FILE}
-echo "Environment: ${env}"
+required_vars=("ENV" "SSH_USER" "SSH_HOST" "LOG_FOLDER")
+for var in "${required_vars[@]}"; do
+    if [[ -z "${!var:-}" ]]; then
+        log_error "Required environment variable not set: $var"
+        exit 1
+    fi
+done
+echo "Environment: ${ENV}"
 
 # logging
 if [[ -d "${LOG_FOLDER}" ]]; then

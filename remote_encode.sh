@@ -11,7 +11,7 @@
 set -euo pipefail
 
 readonly SSH_USER="txuyuan"
-readonly SSH_HOST="home-ext" # script uses pre-configured ssh host to avoid storing keys
+readonly SSH_HOST="home-int" # script uses pre-configured ssh host to avoid storing keys
 readonly LOG_FOLDER="/Users/txuyuan/Dev/mediaProjects/remote-encoder/logs"
 readonly ENV_FILE="/Users/txuyuan/Dev/mediaProjects/remote-encoder/.env"
 # assumes command won't be executed more than once per second
@@ -102,13 +102,15 @@ encode(){
 
 main() {
   # init remote working directory if no exists
-  ssh ${SSH_USER}@${SSH_HOST} "mkdir -p encode" > /dev/null
+  echo "Initialising remote over ssh..."
+  ssh ${SSH_USER}@${SSH_HOST} "mkdir -p encode" 
   # clear any partial encodes
   if ssh ${SSH_USER}@${SSH_HOST} "rm -v encode/enc_tmp_*"; then
     echo "Successfully cleared partially encoded files" 
   fi
 
   for file in "$@"; do
+    echo "[$(date +%H:%M:%S)] [${file}] Starting processing"
     if [ -e enc_${file} ]; then
       echo "[$(date +%H:%M:%S)] [${file}] Full encode already completed. Skipping file"
     else

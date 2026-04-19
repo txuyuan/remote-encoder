@@ -93,7 +93,7 @@ encode(){
       flock -x 200 # claim ffmpeg encode lock
 
       echo "[$(date +%H:%M:%S)] [${file}] Encoding......"
-      ssh ${SSH_USER}@${SSH_HOST} "ffmpeg -i encode/${file} -c:v ${FFMPEG_ENCODER} -loglevel error -hide_banner encode/enc_tmp_${file}" > /dev/null
+      ssh ${SSH_USER}@${SSH_HOST} "ffmpeg -i encode/${file} -c:v ${FFMPEG_ENCODER} -preset slower -loglevel error -hide_banner encode/enc_tmp_${file}" > /dev/null
       ssh ${SSH_USER}@${SSH_HOST} "mv encode/enc_tmp_${file} encode/enc_${file}" 
       echo "[$(date +%H:%M:%S)] [${file}] Finished encoding!"
       
